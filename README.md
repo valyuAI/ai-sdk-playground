@@ -1,6 +1,6 @@
 # Valyu AI SDK Playground
 
-Interactive playground for testing [@valyu/ai-sdk](https://www.npmjs.com/package/@valyu/ai-sdk) tools with Vercel AI SDK v5.
+Interactive playground for testing [@valyu/ai-sdk](https://www.npmjs.com/package/@valyu/ai-sdk) tools with Vercel AI SDK v7.
 
 ## Quick Start
 
@@ -20,7 +20,7 @@ AI_GATEWAY_API_KEY=your-vercel-ai-gateway-key
 
 - Test all Valyu search tools (web, finance, papers, bio, patents, SEC, economics, company research)
 - Stream or generate mode
-- Multiple model support (Gemini, GPT, Claude, Grok)
+- Multiple low-cost models (DeepSeek, GPT, Claude, Gemini, Qwen, GLM, MiniMax)
 - Live code snippet generation
 
 ## Links
