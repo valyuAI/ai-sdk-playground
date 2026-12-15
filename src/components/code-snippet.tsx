@@ -47,8 +47,8 @@ export function CodeSnippet({
     switch (mode) {
       case "stream": return "streamText";
       case "generate": return "generateText";
-      case "stream-object": return "streamObject";
-      case "object": return "generateObject";
+      case "stream-object": return "streamText";
+      case "object": return "generateText";
     }
   };
   const fnName = getFnName();
@@ -74,15 +74,13 @@ export function CodeSnippet({
     if (isObjectMode) {
       const schemaCode = schema
         ? `const schema = ${schema};`
-        : `// No schema - will use 'no-schema' mode`;
+        : `// No schema - the model returns free-form JSON`;
 
-      const schemaParam = schema
-        ? `schema,`
-        : `output: 'no-schema',`;
+      const outputParam = schema
+        ? `output: Output.object({ schema }),`
+        : `output: Output.json(),`;
 
-      const objectFn = mode === "stream-object" ? "streamObject" : "generateObject";
-
-      return `import { generateText, ${objectFn}, stepCountIs } from 'ai';
+      return `import { generateText,${mode === "stream-object" ? " streamText," : ""} Output, isStepCount } from 'ai';
 import { ${toolImport} } from '@valyu/ai-sdk';
 import { z } from 'zod';
 
@@ -91,46 +89,46 @@ ${schemaCode}
 // Step 1: Search for information using tools
 const searchResult = await generateText({
   model: '${model}',
-  system: 'Search for relevant information.',
+  instructions: 'Search for relevant information.',
   prompt: '${prompt.replace(/'/g, "\\'")}',
   tools: {
     ${toolImport}: ${toolImport}(${toolConfig}),
   },
-  stopWhen: stepCountIs(5),
+  stopWhen: isStepCount(5),
 });
 
 // Step 2: Structure the results
-const ${mode === "stream-object" ? "result" : "{ object }"} = ${mode === "stream-object" ? "" : "await "}${objectFn}({
+const ${mode === "stream-object" ? "result" : "{ output }"} = ${mode === "stream-object" ? "" : "await "}${fnName}({
   model: '${model}',
-  ${schemaParam}
-  system: \`${systemPrompt}\`,
+  ${outputParam}
+  instructions: \`${systemPrompt}\`,
   prompt: \`Based on these search results, extract structured data:\\n\${searchResult.text}\`,
 });${
         mode === "stream-object"
           ? `
 
-for await (const partialObject of result.partialObjectStream) {
+for await (const partialOutput of result.partialOutputStream) {
   console.clear();
-  console.log(partialObject);
+  console.log(partialOutput);
 }`
           : `
 
-console.log(JSON.stringify(object, null, 2));`
+console.log(JSON.stringify(output, null, 2));`
       }`;
     }
 
     // Text modes with tools
-    return `import { ${fnName}, stepCountIs } from 'ai';
+    return `import { ${fnName}, isStepCount } from 'ai';
 import { ${toolImport} } from '@valyu/ai-sdk';
 
 const ${mode === "stream" ? "result" : "{ text }"} = ${mode === "stream" ? "" : "await "}${fnName}({
   model: '${model}',
-  system: \`${systemPrompt}\`,
+  instructions: \`${systemPrompt}\`,
   prompt: '${prompt.replace(/'/g, "\\'")}',
   tools: {
     ${toolImport}: ${toolImport}(${toolConfig}),
   },
-  stopWhen: stepCountIs(10),
+  stopWhen: isStepCount(10),
 });${
       mode === "stream"
         ? `

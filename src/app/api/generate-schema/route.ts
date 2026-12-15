@@ -1,7 +1,6 @@
-import { generateObject } from "ai";
+import { generateText, Output } from "ai";
 import { z } from "zod";
-
-const GROQ_MODELS = ["openai/gpt-oss-120b"];
+import { DEFAULT_MODEL } from "@/lib/models";
 
 export async function POST(request: Request) {
   const { prompt } = await request.json();
@@ -10,18 +9,17 @@ export async function POST(request: Request) {
     return Response.json({ error: "Prompt is required" }, { status: 400 });
   }
 
-  const model = "openai/gpt-oss-120b";
-  const providerOptions = GROQ_MODELS.includes(model)
-    ? { gateway: { order: ["groq"] } }
-    : undefined;
+  const model = DEFAULT_MODEL;
 
   try {
-    const { object } = await generateObject({
+    const { output } = await generateText({
       model,
-      schema: z.object({
-        schema: z.string().describe("A valid Zod schema string that can be used with z.object()"),
+      output: Output.object({
+        schema: z.object({
+          schema: z.string().describe("A valid Zod schema string that can be used with z.object()"),
+        }),
       }),
-      system: `You are a schema generator. Given a description of data structure, generate a valid Zod schema string.
+      instructions: `You are a schema generator. Given a description of data structure, generate a valid Zod schema string.
 
 Rules:
 - Output ONLY the schema code, starting with z.object({...})
@@ -37,10 +35,9 @@ z.object({
   currency: z.string().default("USD"),
 })`,
       prompt: `Generate a Zod schema for: ${prompt}`,
-      providerOptions,
     });
 
-    return Response.json({ schema: object.schema });
+    return Response.json({ schema: output.schema });
   } catch (error) {
     console.error("Schema generation error:", error);
     return Response.json(

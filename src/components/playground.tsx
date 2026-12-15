@@ -30,6 +30,7 @@ import {
   ModelSelectorLogo,
   ModelSelectorName,
 } from "@/components/ai-elements/model-selector";
+import { ALL_MODELS, MODELS_BY_PROVIDER, PROVIDER_NAMES, resolveModel } from "@/lib/models";
 import { CodeSnippet } from "@/components/code-snippet";
 import { ToolCallDisplay } from "@/components/tool-call-display";
 import { CitedText, extractCitationsFromToolResults } from "@/components/cited-text";
@@ -80,39 +81,6 @@ const TOOLS = [
   //   samplePrompt: "Research the company Holistic AI",
   // },
 ];
-
-// Models organized by provider for the selector
-const MODELS_BY_PROVIDER = {
-  google: [
-    { id: "google/gemini-3-pro-preview", name: "Gemini 3 Pro" },
-  ],
-  openai: [
-    { id: "openai/gpt-5.1-instant", name: "GPT-5.1 Instant" },
-    { id: "openai/gpt-oss-120b", name: "GPT OSS 120B", note: "via Groq" },
-  ],
-  anthropic: [
-    { id: "anthropic/claude-opus-4.5", name: "Claude Opus 4.5" },
-  ],
-  xai: [
-    { id: "xai/grok-4", name: "Grok 4" },
-  ],
-  amazon: [
-    { id: "amazon/nova-pro", name: "Nova Pro" },
-  ],
-} as const;
-
-// Flat list for easy lookup
-const ALL_MODELS = Object.entries(MODELS_BY_PROVIDER).flatMap(([provider, models]) =>
-  models.map((m) => ({ ...m, provider }))
-);
-
-const PROVIDER_NAMES: Record<string, string> = {
-  google: "Google",
-  openai: "OpenAI",
-  anthropic: "Anthropic",
-  xai: "xAI",
-  amazon: "Amazon",
-};
 
 type Mode = "stream" | "generate" | "stream-object" | "object";
 
@@ -334,7 +302,7 @@ export function Playground() {
 
   const [tool, setTool] = useState(searchParams.get("tool") || "webSearch");
   const [model, setModel] = useState(
-    searchParams.get("model") || "openai/gpt-5.1-instant"
+    resolveModel(searchParams.get("model"))
   );
   const [modelSelectorOpen, setModelSelectorOpen] = useState(false);
   const [prompt, setPrompt] = useState(searchParams.get("prompt") || "");
@@ -588,7 +556,7 @@ export function Playground() {
               >
                 @valyu/ai-sdk
               </a>{" "}
-              tools with AI SDK v5
+              tools with AI SDK v7
             </p>
           </div>
 
@@ -648,9 +616,6 @@ export function Playground() {
                               >
                                 <ModelSelectorLogo provider={provider} className="size-4" />
                                 <ModelSelectorName>{m.name}</ModelSelectorName>
-                                {"note" in m && (
-                                  <span className="text-xs text-muted-foreground">{m.note}</span>
-                                )}
                               </ModelSelectorItem>
                             ))}
                           </ModelSelectorGroup>

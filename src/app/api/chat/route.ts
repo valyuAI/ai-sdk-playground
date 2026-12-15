@@ -1,10 +1,11 @@
 import {
   streamText,
   generateText,
-  streamObject,
-  generateObject,
-  stepCountIs,
+  Output,
+  isStepCount,
   convertToModelMessages,
+  createUIMessageStreamResponse,
+  toUIMessageStream,
   UIMessage,
 } from "ai";
 import {
@@ -17,6 +18,7 @@ import {
   economicsSearch,
   companyResearch,
 } from "@valyu/ai-sdk";
+import { resolveModel } from "@/lib/models";
 
 const TOOLS_MAP = {
   webSearch,
@@ -30,8 +32,6 @@ const TOOLS_MAP = {
 } as const;
 
 type ToolName = keyof typeof TOOLS_MAP;
-
-const GROQ_MODELS = ["openai/gpt-oss-120b"];
 
 const today = new Date().toLocaleDateString("en-US", {
   weekday: "long",
@@ -50,7 +50,8 @@ function sanitizeSchemaHint(schemaString: string): string {
 }
 
 export async function POST(request: Request) {
-  const { messages, tool, model, maxNumResults = 3, mode, schema, schemaPrompt } = await request.json();
+  const { messages, tool, model: requestedModel, maxNumResults = 3, mode, schema, schemaPrompt } = await request.json();
+  const model = resolveModel(requestedModel);
 
   const toolName = tool as ToolName;
   const toolFn = TOOLS_MAP[toolName];
@@ -64,32 +65,28 @@ export async function POST(request: Request) {
     : toolFn({ maxNumResults });
   const tools = { [toolName]: toolInstance };
 
-  const providerOptions = GROQ_MODELS.includes(model)
-    ? { gateway: { order: ["groq"] } }
-    : undefined;
-
   const isObjectMode = mode === "stream-object" || mode === "object";
 
   try {
     if (mode === "stream") {
       const result = streamText({
         model,
-        system: SYSTEM_PROMPT,
-        messages: convertToModelMessages(messages as UIMessage[]),
+        instructions: SYSTEM_PROMPT,
+        messages: await convertToModelMessages(messages as UIMessage[]),
         tools,
-        providerOptions,
-        stopWhen: stepCountIs(10),
+        stopWhen: isStepCount(10),
       });
 
-      return result.toUIMessageStreamResponse();
+      return createUIMessageStreamResponse({
+        stream: toUIMessageStream({ stream: result.stream }),
+      });
     } else if (mode === "generate") {
       const { text } = await generateText({
         model,
-        system: SYSTEM_PROMPT,
-        messages: convertToModelMessages(messages as UIMessage[]),
+        instructions: SYSTEM_PROMPT,
+        messages: await convertToModelMessages(messages as UIMessage[]),
         tools,
-        providerOptions,
-        stopWhen: stepCountIs(10),
+        stopWhen: isStepCount(10),
       });
 
       return Response.json({ text });
@@ -99,18 +96,15 @@ export async function POST(request: Request) {
 
       const searchResult = await generateText({
         model,
-        system: "You are a search assistant. Use the available search tools to find relevant information for the user's query.",
-        messages: convertToModelMessages(messages as UIMessage[]),
+        instructions: "You are a search assistant. Use the available search tools to find relevant information for the user's query.",
+        messages: await convertToModelMessages(messages as UIMessage[]),
         tools,
-        providerOptions,
-        stopWhen: stepCountIs(5),
+        stopWhen: isStepCount(5),
       });
 
       // Extract BOTH the raw tool results AND the text summary
       // Tool results contain the actual data from the API
-      const toolResultsData = searchResult.steps
-        ?.flatMap(step => step.toolResults || [])
-        ?.map(tr => "result" in tr ? tr.result : tr.output) || [];
+      const toolResultsData = searchResult.toolResults.map(tr => tr.output);
 
       const rawResults = toolResultsData.length > 0
         ? JSON.stringify(toolResultsData, null, 2)
@@ -130,30 +124,30 @@ ${searchContext}
 Original Query: ${userQuery}
 ${schemaPrompt ? `\nDesired Structure: ${schemaPrompt}` : ""}`;
 
+      const objectInstructions = OBJECT_SYSTEM_PROMPT + (schemaHint ? " You MUST follow the exact field names specified in the schema hint." : "");
+
       if (mode === "stream-object") {
-        const result = streamObject({
+        const result = streamText({
           model,
-          output: "no-schema",
-          system: OBJECT_SYSTEM_PROMPT + (schemaHint ? " You MUST follow the exact field names specified in the schema hint." : ""),
+          output: Output.json(),
+          instructions: objectInstructions,
           prompt: objectPrompt,
-          providerOptions,
         });
 
         let finalObject = {};
-        for await (const partialObject of result.partialObjectStream) {
+        for await (const partialObject of result.partialOutputStream) {
           finalObject = partialObject as Record<string, unknown>;
         }
         return Response.json({ object: finalObject });
       } else {
-        const { object } = await generateObject({
+        const { output } = await generateText({
           model,
-          output: "no-schema",
-          system: OBJECT_SYSTEM_PROMPT + (schemaHint ? " You MUST follow the exact field names specified in the schema hint." : ""),
+          output: Output.json(),
+          instructions: objectInstructions,
           prompt: objectPrompt,
-          providerOptions,
         });
 
-        return Response.json({ object });
+        return Response.json({ object: output });
       }
     }
 

@@ -3,11 +3,12 @@
 import Image from "next/image";
 import { motion } from "framer-motion";
 import { Loader2, Search, CheckCircle2 } from "lucide-react";
+import type { DynamicToolUIPart } from "ai";
 import { Card } from "@/components/ui/card";
 
 interface ToolCallDisplayProps {
   toolName: string;
-  state: "input-streaming" | "input-available" | "output-available" | "output-error";
+  state: DynamicToolUIPart["state"];
   input?: { query?: string };
   errorText?: string;
 }
@@ -31,7 +32,7 @@ export function ToolCallDisplay({
 }: ToolCallDisplayProps) {
   const isLoading = state === "input-streaming" || state === "input-available";
   const isComplete = state === "output-available";
-  const isError = state === "output-error";
+  const isError = state === "output-error" || state === "output-denied";
   const label = TOOL_LABELS[toolName] || toolName;
 
   return (
