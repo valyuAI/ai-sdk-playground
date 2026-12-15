@@ -53,16 +53,14 @@ export async function POST(request: Request) {
   const { messages, tool, model: requestedModel, maxNumResults = 3, mode, schema, schemaPrompt } = await request.json();
   const model = resolveModel(requestedModel);
 
-  const toolName = tool as ToolName;
-  const toolFn = TOOLS_MAP[toolName];
-
-  if (!toolFn) {
+  if (typeof tool !== "string" || !Object.hasOwn(TOOLS_MAP, tool)) {
     return Response.json({ error: "Invalid tool" }, { status: 400 });
   }
 
+  const toolName = tool as ToolName;
   const toolInstance = toolName === "companyResearch"
-    ? toolFn()
-    : toolFn({ maxNumResults });
+    ? TOOLS_MAP.companyResearch()
+    : TOOLS_MAP[toolName]({ maxNumResults });
   const tools = { [toolName]: toolInstance };
 
   const isObjectMode = mode === "stream-object" || mode === "object";
